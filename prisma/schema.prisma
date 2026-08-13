@@ -1,0 +1,127 @@
+// Prisma schema — mirrors PRD section 7 (Data Model)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ChannelType {
+  dm
+  group_public
+  group_private
+}
+
+enum MemberRole {
+  owner
+  admin
+  member
+}
+
+enum ReceiptStatus {
+  delivered
+  read
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String?  // null if OAuth-only account
+  displayName  String
+  avatarUrl    String?
+  status       String?  // free-text status message
+  presence     String   @default("offline") // online | idle | offline
+  googleId     String?  @unique
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships       ChannelMember[]
+  messages          Message[]
+  receipts          MessageReceipt[]
+  reactions         Reaction[]
+  refreshTokens     RefreshToken[]
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  revoked   Boolean  @default(false)
+}
+
+model Channel {
+  id        String      @id @default(cuid())
+  name      String?     // null for DMs
+  type      ChannelType
+  createdBy String
+  createdAt DateTime    @default(now())
+
+  members  ChannelMember[]
+  messages Message[]
+}
+
+model ChannelMember {
+  id        String     @id @default(cuid())
+  channelId String
+  userId    String
+  role      MemberRole @default(member)
+  joinedAt  DateTime   @default(now())
+
+  channel Channel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([channelId, userId])
+  @@index([userId])
+}
+
+model Message {
+  id             String    @id @default(cuid())
+  channelId      String
+  senderId       String
+  content        String
+  threadParentId String?
+  seq            BigInt    @default(autoincrement()) // server-assigned ordering per PRD open question
+  createdAt      DateTime  @default(now())
+  editedAt       DateTime?
+  deletedAt      DateTime? // soft-delete for audit trail
+
+  channel  Channel           @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  sender   User              @relation(fields: [senderId], references: [id])
+  receipts MessageReceipt[]
+  reactions Reaction[]
+
+  @@index([channelId, createdAt])
+  @@index([channelId, seq])
+}
+
+model MessageReceipt {
+  id        String        @id @default(cuid())
+  messageId String
+  userId    String
+  status    ReceiptStatus
+  timestamp DateTime      @default(now())
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId, status])
+}
+
+model Reaction {
+  id        String   @id @default(cuid())
+  messageId String
+  userId    String
+  emoji     String
+  createdAt DateTime @default(now())
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId, emoji])
+}
