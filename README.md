@@ -71,6 +71,25 @@ node src/index.js
 - Listen: `typing:start`, `typing:stop`, `presence:update`
 - Listen: `receipt:delivered`, `receipt:read`
 
+## Verifying the deploy worked
+
+Once deployed, run the smoke test against your live URL — it signs up two users, opens two
+WebSocket connections, sends a message from one, and confirms the other receives it in real
+time and that it shows up in REST message history:
+
+```bash
+npm install --no-save socket.io-client
+BASE_URL=https://your-app.onrender.com npm run smoke-test
+```
+
+## Database migrations
+
+The initial migration (`prisma/migrations/20260813220000_init/`) is already included and
+matches `schema.prisma` exactly, so `npx prisma migrate deploy` (run automatically by the
+Dockerfile / Render start command) will create all tables on first boot — no extra steps
+needed. If you change `schema.prisma` later, generate a new migration locally with
+`npm run prisma:migrate:dev` (requires a local Postgres) and commit the resulting folder.
+
 ## Scaling beyond tonight
 
 Set `REDIS_URL` once you run more than one instance — the Socket.IO Redis adapter is already

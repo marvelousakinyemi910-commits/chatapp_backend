@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Chat Backend — Test Client</title>
+<script src="https://cdn.socket.io/4.8.0/socket.io.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #161923;
+    --panel-2: #1d212e;
+    --border: #2a2f3d;
+    --text: #e6e8ee;
+    --text-dim: #8b90a0;
+    --accent: #5b8cff;
+    --accent-dim: #2c3a5e;
+    --ok: #4ade80;
+    --err: #f87171;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: var(--panel);
+  }
+  header input {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-size: 13px;
+    width: 280px;
+  }
+  header button {
+    background: var(--accent);
+    color: white;
+    border: none;
+    padding: 7px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  header button:hover { opacity: 0.9; }
+  #status-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--text-dim);
+    flex-shrink: 0;
+  }
+  #status-dot.connected { background: var(--ok); }
+  #status-dot.error { background: var(--err); }
+  #status-label { font-size: 12px; color: var(--text-dim); }
+
+  main { flex: 1; display: flex; overflow: hidden; }
+
+  #auth-screen {
+    margin: auto;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 28px;
+    width: 340px;
+  }
+  #auth-screen h2 { margin-top: 0; font-size: 16px; }
+  #auth-screen input {
+    width: 100%;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 9px 10px;
+    border-radius: 6px;
+    font-size: 13px;
+    margin-bottom: 8px;
+  }
+  #auth-screen button {
+    width: 100%;
+    background: var(--accent);
+    color: white;
+    border: none;
+    padding: 10px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    margin-top: 4px;
+  }
+  #auth-tabs { display: flex; gap: 6px; margin-bottom: 16px; }
+  #auth-tabs button {
+    flex: 1;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    padding: 7px;
+    border-radius: 6px;
+    font-size: 12px;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  #auth-tabs button.active { background: var(--accent-dim); color: var(--text); border-color: var(--accent); }
+  #auth-error { color: var(--err); font-size: 12px; min-height: 16px; margin-top: 4px; }
+
+  #app { display: none; flex: 1; overflow: hidden; }
+  #app.visible { display: flex; }
+
+  #sidebar {
+    width: 260px;
+    border-right: 1px solid var(--border);
+    background: var(--panel);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  #sidebar .me {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+    color: var(--text-dim);
+  }
+  #sidebar .me b { color: var(--text); }
+  #new-dm {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  #new-dm input {
+    width: 100%;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 7px 8px;
+    border-radius: 6px;
+    font-size: 12px;
+    margin-bottom: 6px;
+  }
+  #new-dm button {
+    width: 100%;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 7px;
+    border-radius: 6px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  #new-dm button:hover { border-color: var(--accent); }
+  #channel-list { flex: 1; overflow-y: auto; padding: 6px; }
+  .channel-item {
+    padding: 9px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--text-dim);
+    margin-bottom: 2px;
+  }
+  .channel-item:hover { background: var(--panel-2); }
+  .channel-item.active { background: var(--accent-dim); color: var(--text); }
+
+  #chat-area { flex: 1; display: flex; flex-direction: column; }
+  #chat-header {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+    color: var(--text-dim);
+  }
+  #messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { max-width: 60%; }
+  .msg .bubble {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    padding: 8px 12px;
+    border-radius: 10px;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .msg.mine .bubble { background: var(--accent-dim); border-color: var(--accent); }
+  .msg.mine { align-self: flex-end; text-align: right; }
+  .msg .meta { font-size: 11px; color: var(--text-dim); margin-top: 3px; }
+  #typing-indicator { padding: 0 16px 6px; font-size: 12px; color: var(--text-dim); min-height: 16px; }
+  #composer {
+    display: flex;
+    gap: 8px;
+    padding: 12px 16px;
+    border-top: 1px solid var(--border);
+  }
+  #composer input {
+    flex: 1;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 12px;
+    border-radius: 8px;
+    font-size: 13px;
+  }
+  #composer button {
+    background: var(--accent);
+    color: white;
+    border: none;
+    padding: 10px 18px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  #empty-state {
+    margin: auto;
+    color: var(--text-dim);
+    font-size: 13px;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <span id="status-dot"></span>
+  <span id="status-label">not connected</span>
+  <input id="base-url" placeholder="Backend URL, e.g. https://your-app.onrender.com" value="http://localhost:3000" />
+  <button id="apply-url">Set URL</button>
+</header>
+
+<main>
+  <div id="auth-screen">
+    <div id="auth-tabs">
+      <button id="tab-login" class="active">Log in</button>
+      <button id="tab-signup">Sign up</button>
+    </div>
+    <h2 id="auth-title">Log in</h2>
+    <input id="auth-name" placeholder="Display name" style="display:none" />
+    <input id="auth-email" placeholder="Email" />
+    <input id="auth-password" type="password" placeholder="Password" />
+    <button id="auth-submit">Log in</button>
+    <div id="auth-error"></div>
+  </div>
+
+  <div id="app">
+    <div id="sidebar">
+      <div class="me">Signed in as <b id="me-name"></b></div>
+      <div id="new-dm">
+        <input id="dm-user-id" placeholder="Other user's ID" />
+        <button id="dm-create">Start DM</button>
+      </div>
+      <div id="channel-list"></div>
+    </div>
+    <div id="chat-area">
+      <div id="empty-state">Select or create a channel to start chatting.</div>
+    </div>
+  </div>
+</main>
+
+<script>
+(function () {
+  let BASE_URL = document.getElementById('base-url').value.replace(/\/$/, '');
+  let accessToken = null, refreshToken = null, me = null, socket = null;
+  let activeChannelId = null;
+  const channelsById = {};
+  let typingTimeout = null;
+
+  const $ = (id) => document.getElementById(id);
+
+  $('apply-url').onclick = () => {
+    BASE_URL = $('base-url').value.replace(/\/$/, '');
+    setStatus('not connected');
+  };
+
+  function setStatus(label, kind) {
+    $('status-label').textContent = label;
+    $('status-dot').className = kind || '';
+  }
+
+  // --- Auth screen tabs ---
+  let mode = 'login';
+  $('tab-login').onclick = () => switchMode('login');
+  $('tab-signup').onclick = () => switchMode('signup');
+  function switchMode(m) {
+    mode = m;
+    $('tab-login').classList.toggle('active', m === 'login');
+    $('tab-signup').classList.toggle('active', m === 'signup');
+    $('auth-title').textContent = m === 'login' ? 'Log in' : 'Sign up';
+    $('auth-submit').textContent = m === 'login' ? 'Log in' : 'Sign up';
+    $('auth-name').style.display = m === 'signup' ? 'block' : 'none';
+    $('auth-error').textContent = '';
+  }
+
+  $('auth-submit').onclick = async () => {
+    $('auth-error').textContent = '';
+    const email = $('auth-email').value.trim();
+    const password = $('auth-password').value;
+    const displayName = $('auth-name').value.trim();
+    if (!email || !password || (mode === 'signup' && !displayName)) {
+      $('auth-error').textContent = 'Fill in all fields.';
+      return;
+    }
+    try {
+      const path = mode === 'login' ? '/auth/login' : '/auth/signup';
+      const body = mode === 'login' ? { email, password } : { email, password, displayName };
+      const res = await fetch(BASE_URL + path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Request failed');
+      accessToken = data.accessToken;
+      refreshToken = data.refreshToken;
+      me = data.user;
+      enterApp();
+    } catch (err) {
+      $('auth-error').textContent = err.message;
+    }
+  };
+
+  function enterApp() {
+    $('auth-screen').style.display = 'none';
+    $('app').classList.add('visible');
+    $('me-name').textContent = me.displayName + ' (' + me.id + ')';
+    connectSocket();
+    loadChannels();
+  }
+
+  function connectSocket() {
+    setStatus('connecting…');
+    socket = io(BASE_URL, { auth: { token: accessToken }, transports: ['websocket'] });
+
+    socket.on('connect', () => setStatus('connected', 'connected'));
+    socket.on('connect_error', (err) => setStatus('error: ' + err.message, 'error'));
+    socket.on('disconnect', () => setStatus('disconnected'));
+
+    socket.on('message:new', (msg) => {
+      if (msg.channelId === activeChannelId) renderMessage(msg);
+    });
+    socket.on('message:delete', ({ messageId, channelId }) => {
+      if (channelId === activeChannelId) {
+        const el = document.querySelector(`[data-msg-id="${messageId}"]`);
+        if (el) el.remove();
+      }
+    });
+    socket.on('typing:start', ({ channelId, userId }) => {
+      if (channelId === activeChannelId && userId !== me.id) {
+        $('typing-indicator') && ($('typing-indicator').textContent = 'Someone is typing…');
+      }
+    });
+    socket.on('typing:stop', ({ channelId }) => {
+      if (channelId === activeChannelId && $('typing-indicator')) {
+        $('typing-indicator').textContent = '';
+      }
+    });
+    socket.on('presence:update', ({ userId, presence }) => {
+      console.log('presence', userId, presence);
+    });
+  }
+
+  async function api(path, opts = {}) {
+    const res = await fetch(BASE_URL + path, {
+      ...opts,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + accessToken,
+        ...(opts.headers || {}),
+      },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Request failed');
+    return data;
+  }
+
+  async function loadChannels() {
+    const channels = await api('/channels');
+    const list = $('channel-list');
+    list.innerHTML = '';
+    channels.forEach((c) => {
+      channelsById[c.id] = c;
+      const otherMembers = (c.members || []).filter((m) => m.user.id !== me.id).map((m) => m.user.displayName);
+      const label = c.type === 'dm' ? (otherMembers[0] || 'DM') : (c.name || 'Unnamed channel');
+      const item = document.createElement('div');
+      item.className = 'channel-item';
+      item.textContent = label;
+      item.onclick = () => openChannel(c.id);
+      list.appendChild(item);
+    });
+  }
+
+  $('dm-create').onclick = async () => {
+    const userId = $('dm-user-id').value.trim();
+    if (!userId) return;
+    try {
+      const channel = await api('/channels', {
+        method: 'POST',
+        body: JSON.stringify({ type: 'dm', memberIds: [userId] }),
+      });
+      socket.emit('channel:join', { channelId: channel.id });
+      await loadChannels();
+      openChannel(channel.id);
+      $('dm-user-id').value = '';
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  async function openChannel(channelId) {
+    activeChannelId = channelId;
+    document.querySelectorAll('.channel-item').forEach((el) => el.classList.remove('active'));
+    const idx = Object.keys(channelsById).indexOf(channelId);
+
+    const chatArea = $('chat-area');
+    chatArea.innerHTML = `
+      <div id="chat-header">Channel: ${channelId}</div>
+      <div id="messages"></div>
+      <div id="typing-indicator"></div>
+      <div id="composer">
+        <input id="msg-input" placeholder="Type a message…" />
+        <button id="send-btn">Send</button>
+      </div>
+    `;
+
+    const history = await api(`/channels/${channelId}/messages`);
+    history.messages.forEach(renderMessage);
+
+    $('send-btn').onclick = sendMessage;
+    $('msg-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') sendMessage();
+      else {
+        socket.emit('typing:start', { channelId: activeChannelId });
+        clearTimeout(typingTimeout);
+        typingTimeout = setTimeout(() => socket.emit('typing:stop', { channelId: activeChannelId }), 1500);
+      }
+    });
+
+    // Re-highlight the clicked item
+    [...document.querySelectorAll('.channel-item')].forEach((el) => {
+      if (el.textContent && channelsById[channelId]) el.classList.toggle('active', el === document.activeElement);
+    });
+  }
+
+  function sendMessage() {
+    const input = $('msg-input');
+    const content = input.value.trim();
+    if (!content || !activeChannelId) return;
+    socket.emit('message:send', { channelId: activeChannelId, content }, (ack) => {
+      if (ack?.error) alert(ack.error);
+    });
+    input.value = '';
+    socket.emit('typing:stop', { channelId: activeChannelId });
+  }
+
+  function renderMessage(msg) {
+    const container = $('messages');
+    if (!container) return;
+    const div = document.createElement('div');
+    div.className = 'msg' + (msg.sender?.id === me.id || msg.senderId === me.id ? ' mine' : '');
+    div.dataset.msgId = msg.id;
+    const senderName = msg.sender?.displayName || msg.senderId;
+    const time = new Date(msg.createdAt).toLocaleTimeString();
+    div.innerHTML = `<div class="bubble">${escapeHtml(msg.content)}</div><div class="meta">${escapeHtml(senderName)} · ${time}</div>`;
+    container.appendChild(div);
+    container.scrollTop = container.scrollHeight;
+  }
+
+  function escapeHtml(str) {
+    const d = document.createElement('div');
+    d.textContent = str;
+    return d.innerHTML;
+  }
+})();
+</script>
+
+</body>
+</html>
